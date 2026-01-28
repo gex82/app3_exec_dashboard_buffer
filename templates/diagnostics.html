@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% block title %}Diagnostics{% endblock %}
+
+{% block extra_css %}
+<style>
+    .status-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+    }
+    @media (max-width: 900px) {
+        .status-grid { grid-template-columns: 1fr; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <div class="page-title">Diagnostics</div>
+        <div class="page-subtitle">Data contract status, validation errors, and loader health.</div>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Data Status</div>
+            <div class="card-icon"><i class="fas fa-database"></i></div>
+        </div>
+        <div class="status-grid">
+            <div>
+                <div class="metric-value">{{ stats.tables_loaded }}</div>
+                <div class="metric-subtext">Tables loaded</div>
+            </div>
+            <div>
+                <div class="metric-value {% if stats.contract_passed %}success{% else %}error{% endif %}">
+                    {{ 'Passed' if stats.contract_passed else 'Failed' }}
+                </div>
+                <div class="metric-subtext">Contract status</div>
+            </div>
+            <div>
+                <div class="metric-value">{{ stats.contract_errors }}</div>
+                <div class="metric-subtext">Contract errors</div>
+            </div>
+        </div>
+        <div style="margin-top:1.5rem;">
+            <button class="btn btn-primary" id="loadDataBtn">
+                <i class="fas fa-rotate"></i> Load Synthetic Data
+            </button>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Data Contract Messages</div>
+            <div class="card-icon"><i class="fas fa-clipboard-check"></i></div>
+        </div>
+        {% if contract_result and (contract_result.errors or contract_result.warnings) %}
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Table</th>
+                        <th>Type</th>
+                        <th>Message</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for err in contract_result.errors %}
+                    <tr>
+                        <td>{{ err.table }}</td>
+                        <td>Error</td>
+                        <td>{{ err.message }}</td>
+                    </tr>
+                    {% endfor %}
+                    {% for warn in contract_result.warnings %}
+                    <tr>
+                        <td>{{ warn.table }}</td>
+                        <td>Warning</td>
+                        <td>{{ warn.message }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="metric-subtext">No contract warnings or errors detected.</div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <div class="card-title">Loaded Tables</div>
+        <div class="card-icon"><i class="fas fa-table"></i></div>
+    </div>
+    {% if loader and loader.table_stats %}
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Table</th>
+                    <th>Row Count</th>
+                    <th>Columns</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for name, info in loader.table_stats.items() %}
+                <tr>
+                    <td>{{ name }}</td>
+                    <td>{{ info.row_count }}</td>
+                    <td>{{ info.columns|length }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="metric-subtext">No tables loaded yet.</div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const btn = document.getElementById('loadDataBtn');
+    if (btn) {
+        btn.addEventListener('click', async () => {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Loading...';
+            try {
+                const res = await fetch('/load-data', { method: 'POST' });
+                const data = await res.json();
+                if (data.success) {
+                    showToast(data.message, 'success');
+                    setTimeout(() => window.location.reload(), 1200);
+                } else {
+                    showToast(data.message || 'Failed to load data', 'error');
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fas fa-rotate"></i> Load Synthetic Data';
+                }
+            } catch (err) {
+                showToast('Failed to load data', 'error');
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-rotate"></i> Load Synthetic Data';
+            }
+        });
+    }
+</script>
+{% endblock %}

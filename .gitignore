@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyd
+*.pyo
+*.db
+*.sqlite
+
+# Environments
+.venv/
+venv/
+env/
+bin/
+lib/
+include/
+DEVELOPMENT_ENVIRONMENT/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Project Specific
+data/synth/
+.env
+.DS_Store
+Thumbs.db
+
+# Large Files/Logs
+*.log
+*.bak
+*.tmp

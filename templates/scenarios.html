@@ -1,0 +1,305 @@
+{% extends "base.html" %}
+
+{% block title %}Scenarios & Frontier{% endblock %}
+
+{% block extra_css %}
+<style>
+    .policy-row-recommended {
+        background: rgba(0, 210, 106, 0.08);
+        border-left: 3px solid var(--success);
+    }
+
+    .delta-positive { color: var(--success); }
+    .delta-negative { color: var(--error); }
+
+    .empty-state {
+        padding: 1.5rem;
+        text-align: center;
+        color: var(--text-secondary);
+        border: 1px dashed var(--border-subtle);
+        border-radius: 12px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <div class="page-title">Scenarios & Frontier</div>
+        <div class="page-subtitle">Compare scenarios and pick the best policy posture for the objective.</div>
+    </div>
+</div>
+
+<form class="filters" method="get">
+    <div class="filter-group">
+        <label class="filter-label">Region</label>
+        <select name="region" class="select-input">
+            <option value="All" {% if params.region == "All" %}selected{% endif %}>All Regions</option>
+            {% for r in regions %}
+            <option value="{{ r }}" {% if params.region == r %}selected{% endif %}>{{ r }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Time Bucket</label>
+        <select name="bucket_type" class="select-input">
+            <option value="month" {% if params.bucket_type == "month" %}selected{% endif %}>Month</option>
+            <option value="quarter" {% if params.bucket_type == "quarter" %}selected{% endif %}>Quarter</option>
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Scenario Set (max 3)</label>
+        <select name="scenario_ids" class="select-input" multiple size="4">
+            {% for s in scenarios %}
+            <option value="{{ s }}" {% if s in scenario_ids %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Policy Posture</label>
+        <select name="policy_id" class="select-input">
+            {% for p in policies %}
+            <option value="{{ p }}" {% if params.policy_id == p %}selected{% endif %}>{{ p|capitalize }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Exposure Objective</label>
+        <select name="exposure_objective" class="select-input">
+            <option value="p95" {% if params.exposure_objective == "p95" %}selected{% endif %}>P95</option>
+            <option value="worst_case" {% if params.exposure_objective == "worst_case" %}selected{% endif %}>Worst-case</option>
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Transition Penalty</label>
+        <input type="hidden" name="include_transition_penalty" value="0">
+        <label style="display:flex;gap:0.5rem;align-items:center;">
+            <input type="checkbox" name="include_transition_penalty" value="1" {% if params.include_transition_penalty %}checked{% endif %}>
+            <span>Include</span>
+        </label>
+    </div>
+
+    <button class="btn btn-primary" type="submit"><i class="fas fa-filter"></i> Apply</button>
+    <a class="btn btn-secondary" href="/scenarios">Reset</a>
+    <a class="btn btn-secondary" href="/export/policy-eval.csv?{{ export_query }}">
+        <i class="fas fa-download"></i> Policy Eval CSV
+    </a>
+</form>
+
+<div class="grid grid-4">
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Delta Upside Capture</div>
+            <div class="card-icon"><i class="fas fa-chart-line"></i></div>
+        </div>
+        <div class="metric-value {% if delta_metrics.delta_upside >= 0 %}delta-positive{% else %}delta-negative{% endif %}">
+            {{ delta_metrics.delta_upside|percent }}
+        </div>
+        <div class="metric-subtext">vs baseline ({{ delta_metrics.focus_scenario }})</div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Delta Buffer Spend</div>
+            <div class="card-icon"><i class="fas fa-coins"></i></div>
+        </div>
+        <div class="metric-value {% if delta_metrics.delta_buffer <= 0 %}delta-positive{% else %}delta-negative{% endif %}">
+            {{ delta_metrics.delta_buffer|currency }}
+        </div>
+        <div class="metric-subtext">vs baseline</div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Delta Max Exposure</div>
+            <div class="card-icon"><i class="fas fa-triangle-exclamation"></i></div>
+        </div>
+        <div class="metric-value {% if delta_metrics.delta_exposure <= 0 %}delta-positive{% else %}delta-negative{% endif %}">
+            {{ delta_metrics.delta_exposure|currency }}
+        </div>
+        <div class="metric-subtext">Objective: {{ params.exposure_objective }}</div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Recommended Policy</div>
+            <div class="card-icon"><i class="fas fa-star"></i></div>
+        </div>
+        <div class="metric-value accent">{{ recommended_policy|capitalize }}</div>
+        <div class="metric-subtext">Based on objective</div>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Scenario Compare</div>
+            <div class="card-icon"><i class="fas fa-table"></i></div>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Scenario</th>
+                        <th>Coverage %</th>
+                        <th>Buffer $</th>
+                        <th>Max Exposure $</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in comparison %}
+                    <tr>
+                        <td>{{ row.scenario_id }}</td>
+                        <td>{{ row.committed_coverage_pct|percent }}</td>
+                        <td>{{ row.buffer_total_cost_usd|currency }}</td>
+                        <td>{{ row.max_exposure_usd|currency }}</td>
+                        <td>
+                            <span class="badge {% if row.exposure_status == 'red' %}badge-error{% elif row.exposure_status == 'yellow' %}badge-warning{% else %}badge-success{% endif %}">
+                                {{ row.exposure_status|capitalize }}
+                            </span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="chart-container" style="margin-top:1rem;">
+            <canvas id="scenarioCompareChart"></canvas>
+            <div id="scenarioCompareEmpty" class="empty-state" style="display:none;">No comparison data.</div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Frontier Scatter</div>
+            <div class="card-icon"><i class="fas fa-bullseye"></i></div>
+        </div>
+        <div class="chart-container">
+            <canvas id="frontierChart"></canvas>
+            <div id="frontierEmpty" class="empty-state" style="display:none;">No frontier data.</div>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Exposure Waterfall</div>
+            <div class="card-icon"><i class="fas fa-water"></i></div>
+        </div>
+        <div class="chart-container">
+            <canvas id="waterfallChart"></canvas>
+            <div id="waterfallEmpty" class="empty-state" style="display:none;">No waterfall data.</div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Policy Option Evaluation</div>
+            <div class="card-icon"><i class="fas fa-scale-balanced"></i></div>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Posture</th>
+                        <th>Virtual</th>
+                        <th>Physical</th>
+                        <th>Commit Gate</th>
+                        <th>Exposure Cap</th>
+                        <th>Coverage %</th>
+                        <th>Upside %</th>
+                        <th>Max Exposure</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in policy_eval %}
+                    <tr class="{% if row.recommended %}policy-row-recommended{% endif %}">
+                        <td>{{ row.posture|capitalize }}</td>
+                        <td>{{ row.virtual_qty_factor }}</td>
+                        <td>{{ row.physical_qty_factor }}</td>
+                        <td>{{ row.commit_gate_weeks }}</td>
+                        <td>{{ row.exposure_cap_usd|currency }}</td>
+                        <td>{{ row.coverage_pct|percent }}</td>
+                        <td>{{ row.upside_pct|percent }}</td>
+                        <td>{{ row.max_exposure_usd|currency }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const comparison = {{ comparison|tojson }};
+    if (comparison && comparison.length) {
+        const labels = comparison.map(d => d.scenario_id);
+        new Chart(document.getElementById('scenarioCompareChart'), {
+            type: 'bar',
+            data: {
+                labels,
+                datasets: [
+                    { label: 'Coverage %', data: comparison.map(d => d.committed_coverage_pct), backgroundColor: '#00D26A', yAxisID: 'y' },
+                    { label: 'Buffer $', data: comparison.map(d => d.buffer_total_cost_usd), backgroundColor: '#A100FF', yAxisID: 'y1' },
+                    { label: 'Max Exposure $', data: comparison.map(d => d.max_exposure_usd), backgroundColor: '#FF3366', yAxisID: 'y1' }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom' } },
+                scales: {
+                    y: { title: { display: true, text: 'Coverage %' } },
+                    y1: { position: 'right', title: { display: true, text: 'USD' }, grid: { drawOnChartArea: false } }
+                }
+            }
+        });
+    } else {
+        document.getElementById('scenarioCompareEmpty').style.display = 'block';
+    }
+
+    const frontierData = {{ frontier_chart|tojson }};
+    if (frontierData && frontierData.length) {
+        new Chart(document.getElementById('frontierChart'), {
+            type: 'bubble',
+            data: {
+                datasets: frontierData.map(point => ({
+                    label: point.label,
+                    data: [{ x: point.x, y: point.y, r: point.r }],
+                    backgroundColor: point.status === 'red' ? '#FF3366' : point.status === 'yellow' ? '#FFB800' : '#00D26A'
+                }))
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom' } },
+                scales: { x: { title: { display: true, text: 'Buffer Cost (USD)' } }, y: { title: { display: true, text: 'Upside Capture %' } } }
+            }
+        });
+    } else {
+        document.getElementById('frontierEmpty').style.display = 'block';
+    }
+
+    const waterfallData = {{ waterfall|tojson }};
+    if (waterfallData && waterfallData.length) {
+        new Chart(document.getElementById('waterfallChart'), {
+            type: 'bar',
+            data: {
+                labels: waterfallData.map(d => d.label),
+                datasets: [{
+                    label: 'Exposure',
+                    data: waterfallData.map(d => d.value),
+                    backgroundColor: waterfallData.map(d => d.type === 'negative' ? '#FFB800' : d.type === 'subtotal' ? '#00D26A' : '#A100FF')
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { y: { title: { display: true, text: 'USD' } } }
+            }
+        });
+    } else {
+        document.getElementById('waterfallEmpty').style.display = 'block';
+    }
+</script>
+{% endblock %}

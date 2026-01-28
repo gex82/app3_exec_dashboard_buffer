@@ -1,0 +1,339 @@
+{% extends "base.html" %}
+
+{% block title %}Segments & Models{% endblock %}
+
+{% block extra_css %}
+<style>
+    .decision-tree {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 0.75rem;
+        text-align: center;
+    }
+
+    .decision-step {
+        background: var(--bg-tertiary);
+        padding: 0.85rem;
+        border-radius: 12px;
+        border: 1px solid var(--border-subtle);
+        font-size: 0.85rem;
+        color: var(--text-secondary);
+    }
+
+    .hidden-col {
+        display: none;
+    }
+
+    .kpi-dual {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        font-size: 0.9rem;
+        color: var(--text-secondary);
+    }
+
+    .section-title {
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: var(--text-secondary);
+        margin-bottom: 1rem;
+    }
+
+    .empty-state {
+        padding: 1.5rem;
+        text-align: center;
+        color: var(--text-secondary);
+        border: 1px dashed var(--border-subtle);
+        border-radius: 12px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <div class="page-title">Segments & Models</div>
+        <div class="page-subtitle">Explainable segmentation logic and model levers by risk tier.</div>
+    </div>
+</div>
+
+<form class="filters" method="get">
+    <div class="filter-group">
+        <label class="filter-label">Region</label>
+        <select name="region" class="select-input">
+            <option value="All" {% if params.region == "All" %}selected{% endif %}>All Regions</option>
+            {% for r in regions %}
+            <option value="{{ r }}" {% if params.region == r %}selected{% endif %}>{{ r }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Time Bucket</label>
+        <select name="bucket_type" class="select-input">
+            <option value="month" {% if params.bucket_type == "month" %}selected{% endif %}>Month</option>
+            <option value="quarter" {% if params.bucket_type == "quarter" %}selected{% endif %}>Quarter</option>
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">End</label>
+        <select name="bucket_end" class="select-input">
+            <option value="">All</option>
+            {% for b in buckets %}
+            <option value="{{ b }}" {% if params.bucket_end == b %}selected{% endif %}>{{ b }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Scenario</label>
+        <select name="scenario_id" class="select-input">
+            {% for s in scenarios %}
+            <option value="{{ s }}" {% if params.scenario_id == s %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Policy</label>
+        <select name="policy_id" class="select-input">
+            {% for p in policies %}
+            <option value="{{ p }}" {% if params.policy_id == p %}selected{% endif %}>{{ p|capitalize }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Category</label>
+        <select name="category" class="select-input">
+            <option value="All" {% if category == "All" %}selected{% endif %}>All Categories</option>
+            {% for c in categories %}
+            <option value="{{ c }}" {% if category == c %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Segment</label>
+        <select name="segment" class="select-input">
+            <option value="All" {% if segment_filter == "All" %}selected{% endif %}>All Segments</option>
+            <option value="low" {% if segment_filter == "low" %}selected{% endif %}>Low</option>
+            <option value="medium" {% if segment_filter == "medium" %}selected{% endif %}>Medium</option>
+            <option value="high" {% if segment_filter == "high" %}selected{% endif %}>High</option>
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Transition Overlay</label>
+        <input type="hidden" name="transition_overlay" value="0">
+        <label style="display:flex;gap:0.5rem;align-items:center;">
+            <input type="checkbox" name="transition_overlay" value="1" {% if transition_overlay %}checked{% endif %}>
+            <span>Enabled</span>
+        </label>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Show Virtual</label>
+        <input type="hidden" name="show_virtual" value="0">
+        <label style="display:flex;gap:0.5rem;align-items:center;">
+            <input type="checkbox" name="show_virtual" value="1" {% if show_virtual %}checked{% endif %}>
+            <span>Virtual Qty</span>
+        </label>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Show Physical</label>
+        <input type="hidden" name="show_physical" value="0">
+        <label style="display:flex;gap:0.5rem;align-items:center;">
+            <input type="checkbox" name="show_physical" value="1" {% if show_physical %}checked{% endif %}>
+            <span>Physical Qty</span>
+        </label>
+    </div>
+
+    <button class="btn btn-primary" type="submit"><i class="fas fa-filter"></i> Apply</button>
+    <a class="btn btn-secondary" href="/segments">Reset</a>
+    <a class="btn btn-secondary" href="/export/segmentation.csv?{{ export_query }}">
+        <i class="fas fa-download"></i> Segmentation CSV
+    </a>
+</form>
+
+<div class="grid grid-4">
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Segment Mix</div>
+            <div class="card-icon"><i class="fas fa-layer-group"></i></div>
+        </div>
+        <div class="kpi-dual">
+            <div>Low: <strong>{{ counts.low }}</strong></div>
+            <div>High: <strong>{{ counts.high }}</strong></div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Transition Tagged</div>
+            <div class="card-icon"><i class="fas fa-clock"></i></div>
+        </div>
+        <div class="metric-value">{{ counts.transition }}</div>
+        <div class="metric-subtext">Items in transition window</div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">High Risk Value %</div>
+            <div class="card-icon"><i class="fas fa-percent"></i></div>
+        </div>
+        <div class="metric-value">{{ value_dist.high|percent }}</div>
+        <div class="metric-subtext">Portfolio value in High</div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Buffer Totals</div>
+            <div class="card-icon"><i class="fas fa-wallet"></i></div>
+        </div>
+        <div class="kpi-dual">
+            <div>Virtual: <strong>{{ buffer_totals.virtual_usd|currency }}</strong></div>
+            <div>Physical: <strong>{{ buffer_totals.physical_usd|currency }}</strong></div>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Segmentation Decision Tree</div>
+            <div class="card-icon"><i class="fas fa-sitemap"></i></div>
+        </div>
+        <div class="decision-tree">
+            <div class="decision-step">LTCR (Lead Time)</div>
+            <div class="decision-step">UVR (Unit Value Risk)</div>
+            <div class="decision-step">Fungibility</div>
+            <div class="decision-step">Square-set Critical</div>
+            <div class="decision-step">Segment</div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Buffer Models by Segment</div>
+            <div class="card-icon"><i class="fas fa-calculator"></i></div>
+        </div>
+        <div class="grid grid-3">
+            {% for model in models %}
+            <div class="card" style="padding:1rem;">
+                <div class="card-title">{{ model.segment }}</div>
+                <div style="font-size:0.85rem;color:var(--text-secondary);margin:0.5rem 0;">{{ model.model }}</div>
+                <div style="font-family:var(--font-mono);font-size:0.85rem;">{{ model.equation }}</div>
+                <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:0.5rem;">Lever: {{ model.lever }}</div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Segment Counts by Category</div>
+            <div class="card-icon"><i class="fas fa-chart-column"></i></div>
+        </div>
+        <div class="chart-container">
+            <canvas id="segmentCategoryChart"></canvas>
+            <div id="segmentCategoryEmpty" class="empty-state" style="display:none;">No segment data for selected filters.</div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Buffer Lever Heatmap</div>
+            <div class="card-icon"><i class="fas fa-border-all"></i></div>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Segment</th>
+                        <th>Baseline</th>
+                        <th>Power Up</th>
+                        <th>Constraint</th>
+                        <th>Transition</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in lever_heatmap %}
+                    <tr>
+                        <td>{{ row.segment }}</td>
+                        <td>{{ row.baseline }}</td>
+                        <td>{{ row.power_up }}</td>
+                        <td>{{ row.constraint_tightened }}</td>
+                        <td>{{ row.transition_shift }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <div class="card-title">Segmented Items (Top 200)</div>
+        <div class="card-icon"><i class="fas fa-table"></i></div>
+    </div>
+    <div class="metric-subtext">Showing {{ items|length }} of {{ total_items }} items</div>
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th title="Unique item identifier">Item ID</th>
+                    <th title="Component category">Category</th>
+                    <th title="Risk segment">Segment</th>
+                    <th title="Lead time in weeks">Lead Time</th>
+                    <th title="Unit cost in USD">Unit Cost</th>
+                    <th title="Fungibility score (0-1)">Fungibility</th>
+                    <th title="Square-set critical flag">Square-set</th>
+                    <th title="Constrained supply flag">Constrained</th>
+                    <th title="Transition active flag">Transition</th>
+                    <th title="Shared component flag">Shared</th>
+                    <th class="{% if not show_virtual %}hidden-col{% endif %}" title="Recommended virtual quantity">Virtual Qty</th>
+                    <th class="{% if not show_physical %}hidden-col{% endif %}" title="Recommended physical quantity">Physical Qty</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in items %}
+                <tr>
+                    <td>{{ item.item_id }}</td>
+                    <td>{{ item.category }}</td>
+                    <td>{{ item.segment }}</td>
+                    <td>{{ item.lead_time_weeks }}</td>
+                    <td>{{ item.unit_cost_usd|currency }}</td>
+                    <td>{{ item.fungibility_score }}</td>
+                    <td>{{ 'Yes' if item.square_set_critical == 1 else 'No' }}</td>
+                    <td>{{ 'Yes' if item.constrained_flag == 1 else 'No' }}</td>
+                    <td>{{ 'Yes' if item.transition_active == 1 else 'No' }}</td>
+                    <td>{{ 'Yes' if item.shared_component == 1 else 'No' }}</td>
+                    <td class="{% if not show_virtual %}hidden-col{% endif %}">{{ item.recommended_virtual_qty }}</td>
+                    <td class="{% if not show_physical %}hidden-col{% endif %}">{{ item.recommended_physical_qty }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const catData = {{ cat_chart|tojson }};
+    if (catData && catData.length) {
+        const labels = catData.map(d => d.category);
+        new Chart(document.getElementById('segmentCategoryChart'), {
+            type: 'bar',
+            data: {
+                labels,
+                datasets: [
+                    { label: 'Low', data: catData.map(d => d.low || 0), backgroundColor: '#00D26A' },
+                    { label: 'Medium', data: catData.map(d => d.medium || 0), backgroundColor: '#FFB800' },
+                    { label: 'High', data: catData.map(d => d.high || 0), backgroundColor: '#FF3366' }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom' } },
+                scales: { x: { stacked: true }, y: { stacked: true } }
+            }
+        });
+    } else {
+        document.getElementById('segmentCategoryEmpty').style.display = 'block';
+    }
+</script>
+{% endblock %}

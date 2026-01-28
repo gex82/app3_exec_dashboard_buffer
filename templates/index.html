@@ -1,0 +1,335 @@
+{% extends "base.html" %}
+
+{% block title %}Decision Pack{% endblock %}
+
+{% block extra_css %}
+<style>
+    .empty-state {
+        padding: 2rem;
+        text-align: center;
+        color: var(--text-secondary);
+        border: 1px dashed var(--border-subtle);
+        border-radius: 12px;
+    }
+
+    .governance-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        font-size: 0.9rem;
+        color: var(--text-secondary);
+    }
+
+    .metric-subtext {
+        font-size: 0.85rem;
+        color: var(--text-secondary);
+    }
+
+    .badge-neutral {
+        background: rgba(0, 163, 255, 0.1);
+        color: var(--info);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <div class="page-title">Decision Pack</div>
+        <div class="page-subtitle">Finance-ready summary of coverage, exposure, and buffer trade-offs.</div>
+    </div>
+</div>
+
+<form class="filters" method="get">
+    <div class="filter-group">
+        <label class="filter-label">Region</label>
+        <select name="region" class="select-input">
+            <option value="All" {% if params.region == "All" %}selected{% endif %}>All Regions</option>
+            {% for r in regions %}
+            <option value="{{ r }}" {% if params.region == r %}selected{% endif %}>{{ r }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Time Bucket</label>
+        <select name="bucket_type" class="select-input">
+            <option value="month" {% if params.bucket_type == "month" %}selected{% endif %}>Month</option>
+            <option value="quarter" {% if params.bucket_type == "quarter" %}selected{% endif %}>Quarter</option>
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Start</label>
+        <select name="bucket_start" class="select-input">
+            <option value="">All</option>
+            {% for b in buckets %}
+            <option value="{{ b }}" {% if params.bucket_start == b %}selected{% endif %}>{{ b }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">End</label>
+        <select name="bucket_end" class="select-input">
+            <option value="">All</option>
+            {% for b in buckets %}
+            <option value="{{ b }}" {% if params.bucket_end == b %}selected{% endif %}>{{ b }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Scenario</label>
+        <select name="scenario_id" class="select-input">
+            {% for s in scenarios %}
+            <option value="{{ s }}" {% if params.scenario_id == s %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Policy</label>
+        <select name="policy_id" class="select-input">
+            {% for p in policies %}
+            <option value="{{ p }}" {% if params.policy_id == p %}selected{% endif %}>{{ p|capitalize }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="filter-group">
+        <label class="filter-label">Exposure Objective</label>
+        <select name="exposure_objective" class="select-input">
+            <option value="p95" {% if params.exposure_objective == "p95" %}selected{% endif %}>P95</option>
+            <option value="worst_case" {% if params.exposure_objective == "worst_case" %}selected{% endif %}>Worst-case</option>
+        </select>
+    </div>
+    <input type="hidden" name="include_transition_penalty" value="{{ '1' if params.include_transition_penalty else '0' }}">
+
+    <button class="btn btn-primary" type="submit"><i class="fas fa-filter"></i> Apply</button>
+    <a class="btn btn-secondary" href="/">Reset</a>
+    <a class="btn btn-secondary" href="/export/finance-pack.csv?{{ export_query }}">
+        <i class="fas fa-download"></i> Finance Pack CSV
+    </a>
+    <a class="btn btn-secondary" href="/export/finance-pack.json?{{ export_query }}">
+        <i class="fas fa-file-code"></i> Finance Pack JSON
+    </a>
+</form>
+
+{% if metrics %}
+<div class="grid grid-4">
+    <div class="card animate-fade-in">
+        <div class="card-header">
+            <div class="card-title">Committed Coverage</div>
+            <div class="card-icon"><i class="fas fa-shield-check"></i></div>
+        </div>
+        <div class="metric-value">{{ metrics.committed_coverage_pct|percent }}</div>
+        <div class="metric-subtext">Committed supply vs demand</div>
+    </div>
+    <div class="card animate-fade-in">
+        <div class="card-header">
+            <div class="card-title">Upside Capture</div>
+            <div class="card-icon"><i class="fas fa-rocket"></i></div>
+        </div>
+        <div class="metric-value accent">{{ metrics.upside_capture_pct|percent }}</div>
+        <div class="metric-subtext">Captured units: {{ metrics.upside_supply_units|int }}</div>
+    </div>
+    <div class="card animate-fade-in">
+        <div class="card-header">
+            <div class="card-title">Buffer Spend</div>
+            <div class="card-icon"><i class="fas fa-coins"></i></div>
+        </div>
+        <div class="metric-value">{{ metrics.buffer_total_cost_usd|currency }}</div>
+        <div class="metric-subtext">Virtual + physical holding</div>
+    </div>
+    <div class="card animate-fade-in">
+        <div class="card-header">
+            <div class="card-title">Max Exposure</div>
+            <div class="card-icon"><i class="fas fa-triangle-exclamation"></i></div>
+        </div>
+        {% set exposure_class = 'success' if metrics.exposure_status == 'green' else 'warning' if metrics.exposure_status == 'yellow' else 'error' %}
+        <div class="metric-value {{ exposure_class }}">{{ metrics.max_exposure_usd|currency }}</div>
+        <div class="metric-subtext">Status: {{ metrics.exposure_status|capitalize }}</div>
+    </div>
+</div>
+
+<div class="grid grid-3">
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Demand Coverage by Bucket</div>
+            <div class="card-icon"><i class="fas fa-chart-bar"></i></div>
+        </div>
+        <div class="chart-container">
+            <canvas id="coverageChart"></canvas>
+            <div id="coverageEmpty" class="empty-state" style="display:none;">No coverage data for selected filters.</div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Frontier Preview</div>
+            <div class="card-icon"><i class="fas fa-bullseye"></i></div>
+        </div>
+        <div class="chart-container">
+            <canvas id="frontierChart"></canvas>
+            <div id="frontierEmpty" class="empty-state" style="display:none;">No frontier data available.</div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Exposure Used vs Cap</div>
+            <div class="card-icon"><i class="fas fa-gauge"></i></div>
+        </div>
+        <div class="chart-container">
+            <canvas id="exposureChart"></canvas>
+            <div id="exposureEmpty" class="empty-state" style="display:none;">Exposure cap not defined.</div>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Loss Profile (Best / Base / Worst)</div>
+            <div class="card-icon"><i class="fas fa-table"></i></div>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Case</th>
+                        <th>Scenario</th>
+                        <th>Exposure</th>
+                        <th>Salvage</th>
+                        <th>Write-down</th>
+                        <th>Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in loss_profile %}
+                    <tr>
+                        <td>{{ row.case }}</td>
+                        <td>{{ row.scenario }}</td>
+                        <td>{{ row.exposure_usd|currency }}</td>
+                        <td>{{ row.salvage_rate }}</td>
+                        <td>{{ row.write_down_usd|currency }}</td>
+                        <td>{{ row.notes }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Governance Panel</div>
+            <div class="card-icon"><i class="fas fa-shield"></i></div>
+        </div>
+        <div class="governance-list">
+            <div>Exposure cap: <strong>{{ metrics.exposure_cap_usd|currency }}</strong></div>
+            <div>ORI: <span class="badge {{ 'badge-warning' if metrics.ori_flag else 'badge-success' }}">
+                {{ 'Yes' if metrics.ori_flag else 'No' }}</span>
+            </div>
+            <div>LSCD compliance: <span class="badge {{ 'badge-error' if metrics.lscd_violation_flag else 'badge-success' }}">
+                {{ 'Violated' if metrics.lscd_violation_flag else 'OK' }}</span>
+            </div>
+            <div>Exceptions requiring approval: {{ governance_exceptions|length }}</div>
+            {% if governance_exceptions %}
+                <ul>
+                    {% for note in governance_exceptions %}
+                    <li>{{ note }}</li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <div class="badge badge-neutral">None</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="card">
+    <div class="empty-state">
+        Data not loaded. Use the Diagnostics page to generate synthetic data.
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const coverageData = {{ coverage_chart|tojson }};
+    const frontierData = {{ frontier_chart|tojson }};
+
+    if (coverageData && coverageData.length) {
+        const labels = coverageData.map(d => d.bucket);
+        new Chart(document.getElementById('coverageChart'), {
+            type: 'bar',
+            data: {
+                labels,
+                datasets: [
+                    { label: 'Committed', data: coverageData.map(d => d.committed), backgroundColor: '#A100FF' },
+                    { label: 'Expected (incremental)', data: coverageData.map(d => Math.max(d.expected - d.committed, 0)), backgroundColor: '#4A4A4A' },
+                    { label: 'Upside', data: coverageData.map(d => d.upside), backgroundColor: '#00A3FF' }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom' } },
+                scales: { x: { stacked: true }, y: { stacked: true } }
+            }
+        });
+    } else {
+        document.getElementById('coverageEmpty').style.display = 'block';
+    }
+
+    if (frontierData && frontierData.length) {
+        new Chart(document.getElementById('frontierChart'), {
+            type: 'bubble',
+            data: {
+                datasets: frontierData.map(point => ({
+                    label: point.label,
+                    data: [{ x: point.x, y: point.y, r: point.r }],
+                    backgroundColor: point.status === 'red' ? '#FF3366' : point.status === 'yellow' ? '#FFB800' : '#00D26A'
+                }))
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom' },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                const label = ctx.dataset.label || 'Policy';
+                                return `${label}: $${ctx.raw.x.toFixed(0)} buffer, ${ctx.raw.y.toFixed(1)}% upside`;
+                            }
+                        }
+                    }
+                },
+                scales: { x: { title: { display: true, text: 'Buffer Cost (USD)' } }, y: { title: { display: true, text: 'Upside Capture %' } } }
+            }
+        });
+    } else {
+        document.getElementById('frontierEmpty').style.display = 'block';
+    }
+
+    const exposureUsed = {{ metrics.exposure_usd if metrics else 0 }};
+    const exposureCap = {{ metrics.exposure_cap_usd if metrics else 0 }};
+    if (exposureCap > 0) {
+        const remaining = Math.max(exposureCap - exposureUsed, 0);
+        new Chart(document.getElementById('exposureChart'), {
+            type: 'doughnut',
+            data: {
+                labels: ['Used', 'Remaining'],
+                datasets: [{
+                    data: [exposureUsed, remaining],
+                    backgroundColor: ['#FF3366', '#2A2A2A'],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '70%',
+                plugins: { legend: { position: 'bottom' } }
+            }
+        });
+    } else {
+        document.getElementById('exposureEmpty').style.display = 'block';
+    }
+</script>
+{% endblock %}
