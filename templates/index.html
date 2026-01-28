@@ -220,10 +220,10 @@
         </div>
         <div class="governance-list">
             <div>Exposure cap: <strong>{{ metrics.exposure_cap_usd|currency }}</strong></div>
-            <div>ORI: <span class="badge {{ 'badge-warning' if metrics.ori_flag else 'badge-success' }}">
+            <div>ORI<sup class="acronym-footnote" data-def="ORI - Orphan Risk Indicator. Flag for stranded/orphan inventory risk." title="ORI - Orphan Risk Indicator. Flag for stranded/orphan inventory risk.">*</sup>: <span class="badge {{ 'badge-warning' if metrics.ori_flag else 'badge-success' }}">
                 {{ 'Yes' if metrics.ori_flag else 'No' }}</span>
             </div>
-            <div>LSCD compliance: <span class="badge {{ 'badge-error' if metrics.lscd_violation_flag else 'badge-success' }}">
+            <div>LSCD<sup class="acronym-footnote" data-def="LSCD - Last Safe Commit Date. Latest date to commit/release parts before transition risk spikes." title="LSCD - Last Safe Commit Date. Latest date to commit/release parts before transition risk spikes.">*</sup> compliance: <span class="badge {{ 'badge-error' if metrics.lscd_violation_flag else 'badge-success' }}">
                 {{ 'Violated' if metrics.lscd_violation_flag else 'OK' }}</span>
             </div>
             <div>Exceptions requiring approval: {{ governance_exceptions|length }}</div>
@@ -277,14 +277,61 @@
     }
 
     if (frontierData && frontierData.length) {
+        const getStatusColor = (status) => {
+            if (status === 'red') return '#FF3366';
+            if (status === 'yellow') return '#FFB800';
+            return '#00D26A';
+        };
+        const sortedPoints = [...frontierData].sort((a, b) => a.x - b.x);
+        const candidates = frontierData.filter(p => p.status !== 'red');
+        const pool = candidates.length ? candidates : frontierData;
+        const recommended = pool.reduce((best, cur) => (cur.y > best.y ? cur : best), pool[0]);
+
+        const recommendedPlugin = {
+            id: 'recommendedLabel',
+            afterDatasetsDraw(chart) {
+                if (!recommended) return;
+                const { ctx, scales } = chart;
+                const xPos = scales.x.getPixelForValue(recommended.x);
+                const yPos = scales.y.getPixelForValue(recommended.y);
+                ctx.save();
+                ctx.strokeStyle = '#A100FF';
+                ctx.fillStyle = '#A100FF';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(xPos, yPos - 10);
+                ctx.lineTo(xPos, yPos - 28);
+                ctx.stroke();
+                ctx.font = '600 12px Aptos, Segoe UI, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('Recommended', xPos, yPos - 36);
+                ctx.restore();
+            }
+        };
+
         new Chart(document.getElementById('frontierChart'), {
-            type: 'bubble',
+            type: 'scatter',
             data: {
-                datasets: frontierData.map(point => ({
-                    label: point.label,
-                    data: [{ x: point.x, y: point.y, r: point.r }],
-                    backgroundColor: point.status === 'red' ? '#FF3366' : point.status === 'yellow' ? '#FFB800' : '#00D26A'
-                }))
+                datasets: [
+                    {
+                        label: 'Policy Points',
+                        data: frontierData.map(p => ({ x: p.x, y: p.y, label: p.label })),
+                        pointRadius: 10,
+                        pointHoverRadius: 12,
+                        backgroundColor: frontierData.map(p => getStatusColor(p.status)),
+                        borderColor: frontierData.map(p => getStatusColor(p.status))
+                    },
+                    {
+                        label: 'Frontier Curve',
+                        data: sortedPoints.map(p => ({ x: p.x, y: p.y })),
+                        type: 'line',
+                        borderColor: '#A100FF',
+                        borderWidth: 2,
+                        borderDash: [6, 6],
+                        pointRadius: 0,
+                        tension: 0.3
+                    }
+                ]
             },
             options: {
                 responsive: true,
@@ -294,14 +341,19 @@
                     tooltip: {
                         callbacks: {
                             label: (ctx) => {
-                                const label = ctx.dataset.label || 'Policy';
+                                if (ctx.dataset.label === 'Frontier Curve') return '';
+                                const label = ctx.raw.label || 'Policy';
                                 return `${label}: $${ctx.raw.x.toFixed(0)} buffer, ${ctx.raw.y.toFixed(1)}% upside`;
                             }
                         }
                     }
                 },
-                scales: { x: { title: { display: true, text: 'Buffer Cost (USD)' } }, y: { title: { display: true, text: 'Upside Capture %' } } }
-            }
+                scales: {
+                    x: { title: { display: true, text: 'Buffer Cost (USD)' } },
+                    y: { title: { display: true, text: 'Upside Capture %' } }
+                }
+            },
+            plugins: [recommendedPlugin]
         });
     } else {
         document.getElementById('frontierEmpty').style.display = 'block';
@@ -310,23 +362,43 @@
     const exposureUsed = {{ metrics.exposure_usd if metrics else 0 }};
     const exposureCap = {{ metrics.exposure_cap_usd if metrics else 0 }};
     if (exposureCap > 0) {
-        const remaining = Math.max(exposureCap - exposureUsed, 0);
+        const withinCap = exposureUsed <= exposureCap;
+        const statusText = withinCap ? 'Within Cap' : 'Over Cap';
+        const statusColor = withinCap ? '#00D26A' : '#FF3366';
+        const centerTextPlugin = {
+            id: 'centerText',
+            afterDraw(chart) {
+                const { ctx, width, height } = chart;
+                ctx.save();
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = statusColor;
+                ctx.font = '700 16px Aptos, Segoe UI, sans-serif';
+                ctx.fillText(statusText, width / 2, height / 2 - 6);
+                ctx.fillStyle = '#B3B3B3';
+                ctx.font = '12px Aptos, Segoe UI, sans-serif';
+                ctx.fillText(`Used $${Math.round(exposureUsed).toLocaleString()}`, width / 2, height / 2 + 12);
+                ctx.restore();
+            }
+        };
+
         new Chart(document.getElementById('exposureChart'), {
             type: 'doughnut',
             data: {
-                labels: ['Used', 'Remaining'],
+                labels: ['Used'],
                 datasets: [{
-                    data: [exposureUsed, remaining],
-                    backgroundColor: ['#FF3366', '#2A2A2A'],
+                    data: [exposureUsed],
+                    backgroundColor: ['#FF3366'],
                     borderWidth: 0
                 }]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                cutout: '70%',
-                plugins: { legend: { position: 'bottom' } }
-            }
+                cutout: '75%',
+                plugins: { legend: { display: false } }
+            },
+            plugins: [centerTextPlugin]
         });
     } else {
         document.getElementById('exposureEmpty').style.display = 'block';

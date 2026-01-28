@@ -58,3 +58,13 @@ Build a production-quality Flask web app with Accenture-inspired dark theme for 
 - [ ] Test export functionality
 - [ ] Add tooltips and empty states
 - [ ] Validate data contract
+
+### Phase 7: Visualization Improvements (New)
+- [ ] **Frontier Preview Chart** (`index.html`): Replace bubble chart with scatter + efficiency frontier curve
+- [ ] **Exposure Used vs Cap** (`index.html`): Show only "Used" segment with center status text ("Within Cap"/"Over Cap")
+- [ ] **Segmentation Decision Tree** (`segments.html`): Replace 5-box layout with SVG/Mermaid flowchart diagram
+- [ ] **Frontier Scatter Chart** (`scenarios.html`): Add frontier curve overlay connecting policy points
+- [ ] Add decision tree CSS styles to `base.html`
+- [ ] Add Mermaid.js CDN to `base.html` (if using Mermaid approach)
+- [ ] Verify all charts render correctly with new designs
+- [ ] Test responsive behavior on different screen sizes

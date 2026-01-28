@@ -4,22 +4,6 @@
 
 {% block extra_css %}
 <style>
-    .decision-tree {
-        display: grid;
-        grid-template-columns: repeat(5, 1fr);
-        gap: 0.75rem;
-        text-align: center;
-    }
-
-    .decision-step {
-        background: var(--bg-tertiary);
-        padding: 0.85rem;
-        border-radius: 12px;
-        border: 1px solid var(--border-subtle);
-        font-size: 0.85rem;
-        color: var(--text-secondary);
-    }
-
     .hidden-col {
         display: none;
     }
@@ -155,10 +139,10 @@
             <div class="card-title">Segment Mix</div>
             <div class="card-icon"><i class="fas fa-layer-group"></i></div>
         </div>
-        <div class="kpi-dual">
-            <div>Low: <strong>{{ counts.low }}</strong></div>
-            <div>High: <strong>{{ counts.high }}</strong></div>
-        </div>
+        <div class="metric-value">{{ counts.low }}</div>
+        <div class="metric-subtext">Low risk items</div>
+        <div class="metric-value" style="margin-top:0.75rem;">{{ counts.high }}</div>
+        <div class="metric-subtext">High risk items</div>
     </div>
     <div class="card">
         <div class="card-header">
@@ -181,42 +165,10 @@
             <div class="card-title">Buffer Totals</div>
             <div class="card-icon"><i class="fas fa-wallet"></i></div>
         </div>
-        <div class="kpi-dual">
-            <div>Virtual: <strong>{{ buffer_totals.virtual_usd|currency }}</strong></div>
-            <div>Physical: <strong>{{ buffer_totals.physical_usd|currency }}</strong></div>
-        </div>
-    </div>
-</div>
-
-<div class="grid grid-2">
-    <div class="card">
-        <div class="card-header">
-            <div class="card-title">Segmentation Decision Tree</div>
-            <div class="card-icon"><i class="fas fa-sitemap"></i></div>
-        </div>
-        <div class="decision-tree">
-            <div class="decision-step">LTCR (Lead Time)</div>
-            <div class="decision-step">UVR (Unit Value Risk)</div>
-            <div class="decision-step">Fungibility</div>
-            <div class="decision-step">Square-set Critical</div>
-            <div class="decision-step">Segment</div>
-        </div>
-    </div>
-    <div class="card">
-        <div class="card-header">
-            <div class="card-title">Buffer Models by Segment</div>
-            <div class="card-icon"><i class="fas fa-calculator"></i></div>
-        </div>
-        <div class="grid grid-3">
-            {% for model in models %}
-            <div class="card" style="padding:1rem;">
-                <div class="card-title">{{ model.segment }}</div>
-                <div style="font-size:0.85rem;color:var(--text-secondary);margin:0.5rem 0;">{{ model.model }}</div>
-                <div style="font-family:var(--font-mono);font-size:0.85rem;">{{ model.equation }}</div>
-                <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:0.5rem;">Lever: {{ model.lever }}</div>
-            </div>
-            {% endfor %}
-        </div>
+        <div class="metric-value">{{ buffer_totals.virtual_usd|currency }}</div>
+        <div class="metric-subtext">Virtual buffer</div>
+        <div class="metric-value" style="margin-top:0.75rem;">{{ buffer_totals.physical_usd|currency }}</div>
+        <div class="metric-subtext">Physical buffer</div>
     </div>
 </div>
 
@@ -259,6 +211,132 @@
                     {% endfor %}
                 </tbody>
             </table>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Segmentation Decision Tree</div>
+            <div class="card-icon"><i class="fas fa-sitemap"></i></div>
+        </div>
+        <div class="decision-tree-flowchart">
+            <svg viewBox="0 0 980 340" role="img" aria-label="Segmentation decision flowchart">
+                <defs>
+                    <marker id="arrowHead" markerWidth="8" markerHeight="8" refX="8" refY="4" orient="auto">
+                        <path d="M0,0 L8,4 L0,8 z" fill="#B3B3B3"></path>
+                    </marker>
+                    <linearGradient id="mediumGrad" x1="0" x2="1" y1="0" y2="0">
+                        <stop offset="0%" stop-color="#3B0059"></stop>
+                        <stop offset="100%" stop-color="#4A4A4A"></stop>
+                    </linearGradient>
+                </defs>
+
+                <!-- Start -->
+                <rect x="20" y="130" width="130" height="60" rx="12" class="node-start"></rect>
+                <text x="85" y="160" class="node-text">Inventory</text>
+                <text x="85" y="176" class="node-text">Item</text>
+
+                <!-- Decisions -->
+                <polygon points="220,120 260,160 220,200 180,160" class="node-decision"></polygon>
+                <text x="220" y="155" class="node-text">LTCR*</text>
+                <text x="220" y="171" class="node-text">>= Threshold?</text>
+
+                <polygon points="360,120 400,160 360,200 320,160" class="node-decision"></polygon>
+                <text x="360" y="152" class="node-text">Fungibility</text>
+                <text x="360" y="168" class="node-text">Index Low?</text>
+
+                <polygon points="500,120 540,160 500,200 460,160" class="node-decision"></polygon>
+                <text x="500" y="152" class="node-text">UVR*</text>
+                <text x="500" y="168" class="node-text">>= Threshold?</text>
+
+                <polygon points="640,120 680,160 640,200 600,160" class="node-decision"></polygon>
+                <text x="640" y="152" class="node-text">Square-set</text>
+                <text x="640" y="168" class="node-text">Critical?</text>
+
+                <!-- Terminals -->
+                <rect x="760" y="60" width="200" height="50" rx="12" class="node-terminal-high"></rect>
+                <text x="860" y="90" class="node-text">High Risk</text>
+
+                <rect x="760" y="150" width="200" height="50" rx="12" fill="url(#mediumGrad)" stroke="#6B3D8E" stroke-width="2"></rect>
+                <text x="860" y="180" class="node-text">Medium Risk (Hybrid)</text>
+
+                <rect x="760" y="240" width="200" height="50" rx="12" class="node-terminal-low"></rect>
+                <text x="860" y="270" class="node-text">Low Risk</text>
+
+                <!-- Connectors -->
+                <line x1="150" y1="160" x2="180" y2="160" class="arrow-line" marker-end="url(#arrowHead)"></line>
+                <line x1="260" y1="160" x2="320" y2="160" class="arrow-line" marker-end="url(#arrowHead)"></line>
+                <line x1="400" y1="160" x2="460" y2="160" class="arrow-line" marker-end="url(#arrowHead)"></line>
+                <line x1="540" y1="160" x2="600" y2="160" class="arrow-line" marker-end="url(#arrowHead)"></line>
+
+                <!-- Yes rail to High Risk -->
+                <path d="M220 80 H735" class="arrow-line" marker-end="url(#arrowHead)"></path>
+                <line x1="220" y1="120" x2="220" y2="80" class="arrow-line"></line>
+                <line x1="360" y1="120" x2="360" y2="80" class="arrow-line"></line>
+                <line x1="500" y1="120" x2="500" y2="80" class="arrow-line"></line>
+
+                <text x="205" y="96" class="arrow-label">Yes</text>
+                <text x="345" y="96" class="arrow-label">Yes</text>
+                <text x="485" y="96" class="arrow-label">Yes</text>
+
+                <!-- No labels between decisions -->
+                <text x="290" y="145" class="arrow-label">No</text>
+                <text x="430" y="145" class="arrow-label">No</text>
+                <text x="570" y="145" class="arrow-label">No</text>
+
+                <!-- Square-set Yes to Medium -->
+                <path d="M680 160 C710 160 720 175 760 175" class="arrow-line" marker-end="url(#arrowHead)"></path>
+                <text x="700" y="150" class="arrow-label">Yes</text>
+
+                <!-- Square-set No to Low -->
+                <path d="M640 200 C640 235 700 260 760 265" class="arrow-line" marker-end="url(#arrowHead)"></path>
+                <text x="650" y="230" class="arrow-label">No</text>
+
+                <!-- Transition overlay callout -->
+                <rect x="280" y="255" width="280" height="50" rx="10" fill="transparent" stroke="#666" stroke-dasharray="6 6"></rect>
+                <text x="420" y="280" class="node-text">Transition Active?</text>
+                <text x="420" y="296" class="node-text">Apply LSCD*</text>
+                <path d="M220 200 C220 230 260 255 280 255" class="arrow-line dashed" marker-end="url(#arrowHead)"></path>
+            </svg>
+            <div class="decision-tree-footer">
+                <div class="footer-block">
+                    <div class="footer-title">LTCR Equation<sup class="acronym-footnote" data-def="LTCR - Lead Time Coverage Ratio. Lead time / firm horizon; segmentation feature for risk." title="LTCR - Lead Time Coverage Ratio. Lead time / firm horizon; segmentation feature for risk.">*</sup></div>
+                    <div>LTCR = Supplier Lead Time / Firm Demand Horizon</div>
+                </div>
+                <div class="footer-block">
+                    <div class="footer-title">UVR Equation<sup class="acronym-footnote" data-def="UVR - Unit Value Ratio. Unit cost / average platform BOM cost; segmentation feature." title="UVR - Unit Value Ratio. Unit cost / average platform BOM cost; segmentation feature.">*</sup></div>
+                    <div>UVR = Unit Cost / Avg Platform BOM<sup class="acronym-footnote" data-def="BOM - Bill of Materials. Parts list/ratios used to translate racks to components." title="BOM - Bill of Materials. Parts list/ratios used to translate racks to components.">*</sup> Cost</div>
+                </div>
+                <div class="footer-block">
+                    <div class="footer-title">Definitions</div>
+                    <div>Fungibility: Index 0-1 (1 = fully fungible).</div>
+                    <div>Square-set Criticality: Item blocks cluster turn-up.</div>
+                    <div>LSCD<sup class="acronym-footnote" data-def="LSCD - Last Safe Commit Date. Latest date to commit/release parts before transition risk spikes." title="LSCD - Last Safe Commit Date. Latest date to commit/release parts before transition risk spikes.">*</sup> governs transition windows.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">Buffer Models by Segment</div>
+            <div class="card-icon"><i class="fas fa-calculator"></i></div>
+        </div>
+        <div class="grid grid-3">
+            {% for model in models %}
+            <div class="card" style="padding:1rem;">
+                <div class="card-title">{{ model.segment }}</div>
+                <div style="font-size:0.85rem;color:var(--text-secondary);margin:0.5rem 0;">{{ model.model }}</div>
+                <div style="font-family:var(--font-mono);font-size:0.85rem;">
+                    {{ model.equation }}
+                    {% if model.segment_id == 'high' %}
+                        <sup class="acronym-footnote" data-def="PBC - Probability of Build Completion. Likelihood a build proceeds; gates physical buffer release." title="PBC - Probability of Build Completion. Likelihood a build proceeds; gates physical buffer release.">*</sup>
+                    {% endif %}
+                </div>
+                <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:0.5rem;">Lever: {{ model.lever }}</div>
+            </div>
+            {% endfor %}
         </div>
     </div>
 </div>

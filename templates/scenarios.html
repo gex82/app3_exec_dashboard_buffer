@@ -259,20 +259,55 @@
 
     const frontierData = {{ frontier_chart|tojson }};
     if (frontierData && frontierData.length) {
+        const getStatusColor = (status) => {
+            if (status === 'red') return '#FF3366';
+            if (status === 'yellow') return '#FFB800';
+            return '#00D26A';
+        };
+        const sortedPoints = [...frontierData].sort((a, b) => a.x - b.x);
         new Chart(document.getElementById('frontierChart'), {
-            type: 'bubble',
+            type: 'scatter',
             data: {
-                datasets: frontierData.map(point => ({
-                    label: point.label,
-                    data: [{ x: point.x, y: point.y, r: point.r }],
-                    backgroundColor: point.status === 'red' ? '#FF3366' : point.status === 'yellow' ? '#FFB800' : '#00D26A'
-                }))
+                datasets: [
+                    {
+                        label: 'Policy Points',
+                        data: frontierData.map(p => ({ x: p.x, y: p.y, label: p.label })),
+                        pointRadius: 10,
+                        pointHoverRadius: 12,
+                        backgroundColor: frontierData.map(p => getStatusColor(p.status)),
+                        borderColor: frontierData.map(p => getStatusColor(p.status))
+                    },
+                    {
+                        label: 'Frontier Curve',
+                        data: sortedPoints.map(p => ({ x: p.x, y: p.y })),
+                        type: 'line',
+                        borderColor: '#A100FF',
+                        borderWidth: 2,
+                        borderDash: [6, 6],
+                        pointRadius: 0,
+                        tension: 0.3
+                    }
+                ]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                plugins: { legend: { position: 'bottom' } },
-                scales: { x: { title: { display: true, text: 'Buffer Cost (USD)' } }, y: { title: { display: true, text: 'Upside Capture %' } } }
+                plugins: {
+                    legend: { position: 'bottom' },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                if (ctx.dataset.label === 'Frontier Curve') return '';
+                                const label = ctx.raw.label || 'Policy';
+                                return `${label}: $${ctx.raw.x.toFixed(0)} buffer, ${ctx.raw.y.toFixed(1)}% upside`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: { title: { display: true, text: 'Buffer Cost (USD)' } },
+                    y: { title: { display: true, text: 'Upside Capture %' } }
+                }
             }
         });
     } else {
